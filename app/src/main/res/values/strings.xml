@@ -1,0 +1,6 @@
+<resources>
+    <string name="app_name">Doomsday Countdown</string>
+    <string name="wallpaper_name">Doomsday Countdown Live</string>
+    <string name="set_wallpaper">IMPOSTA COME SFONDO LIVE</string>
+    <string name="hint">Il countdown si aggiorna ogni secondo fino al 18 dicembre 2026.</string>
+</resources>
