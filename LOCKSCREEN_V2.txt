@@ -1,0 +1,1 @@
+Versione V2: countdown spostato più in basso per lasciare libera la zona superiore all'orologio e alla data di HyperOS.

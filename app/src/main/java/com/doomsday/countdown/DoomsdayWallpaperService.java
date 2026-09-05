@@ -140,8 +140,8 @@ public class DoomsdayWallpaperService extends WallpaperService {
             long seconds = totalSeconds % 60L;
 
             float cx = width / 2f;
-            float boxTop = height * 0.63f;
-            float boxBottom = height * 0.84f;
+            float boxTop = height * 0.72f;
+            float boxBottom = height * 0.92f;
 
             Paint box = new Paint(Paint.ANTI_ALIAS_FLAG);
             box.setColor(Color.argb(155, 6, 10, 7));
@@ -155,36 +155,36 @@ public class DoomsdayWallpaperService extends WallpaperService {
             title.setColor(Color.rgb(215, 226, 207));
             title.setTextAlign(Paint.Align.CENTER);
             title.setFakeBoldText(true);
-                        title.setTextSize(width * 0.062f);
-            canvas.drawText("DOOMSDAY", cx, boxTop + height * 0.048f, title);
+                        title.setTextSize(width * 0.056f);
+            canvas.drawText("DOOMSDAY", cx, boxTop + height * 0.042f, title);
 
             Paint time = new Paint(Paint.ANTI_ALIAS_FLAG);
             time.setColor(Color.WHITE);
             time.setTextAlign(Paint.Align.CENTER);
             time.setFakeBoldText(true);
-            time.setTextSize(width * 0.073f);
+            time.setTextSize(width * 0.066f);
 
             String main = String.format(
                     Locale.ITALIAN,
                     "%03d : %02d : %02d : %02d",
                     days, hours, minutes, seconds
             );
-            canvas.drawText(main, cx, boxTop + height * 0.112f, time);
+            canvas.drawText(main, cx, boxTop + height * 0.098f, time);
 
             Paint labels = new Paint(Paint.ANTI_ALIAS_FLAG);
             labels.setColor(Color.rgb(171, 187, 163));
             labels.setTextAlign(Paint.Align.CENTER);
-            labels.setTextSize(width * 0.028f);
+            labels.setTextSize(width * 0.025f);
                         canvas.drawText(
                     "GIORNI      ORE      MINUTI      SECONDI",
-                    cx, boxTop + height * 0.152f, labels
+                    cx, boxTop + height * 0.135f, labels
             );
 
             Paint date = new Paint(Paint.ANTI_ALIAS_FLAG);
             date.setColor(Color.rgb(205, 214, 200));
             date.setTextAlign(Paint.Align.CENTER);
-            date.setTextSize(width * 0.031f);
-                        canvas.drawText("18 • 12 • 2026", cx, boxBottom - height * 0.025f, date);
+            date.setTextSize(width * 0.028f);
+                        canvas.drawText("18 • 12 • 2026", cx, boxBottom - height * 0.022f, date);
         }
     }
 }
