@@ -11,11 +11,25 @@ import android.os.Looper;
 import android.service.wallpaper.WallpaperService;
 import android.view.SurfaceHolder;
 
-import java.util.Calendar;
+import org.json.JSONObject;
+
+import java.io.BufferedInputStream;
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.text.SimpleDateFormat;
+import java.util.Date;
 import java.util.Locale;
-import java.util.TimeZone;
 
 public class DoomsdayWallpaperService extends WallpaperService {
+
+    private static final String CONFIG_URL =
+            "https://raw.githubusercontent.com/carrozzaalessandro24-ctrl/doomsday-countdown-/main/remote/config.json";
+    private static final long REMOTE_REFRESH_MS = 30L * 60L * 1000L;
 
     @Override
     public Engine onCreateEngine() {
@@ -26,19 +40,27 @@ public class DoomsdayWallpaperService extends WallpaperService {
         private final Handler handler = new Handler(Looper.getMainLooper());
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint overlayPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final TimeZone rome = TimeZone.getTimeZone("Europe/Rome");
 
-        private Bitmap background;
+        private volatile Bitmap background;
         private boolean visible = false;
         private int width = 1;
         private int height = 1;
+        private long lastRemoteCheck = 0L;
+
+        private volatile long targetMillis = 1797548400000L; // 18 Dec 2026 00:00 Europe/Rome
+        private volatile String titleText = "DOOMSDAY";
+        private volatile String dateText = "18 • 12 • 2026";
+        private volatile float boxTopFactor = 0.72f;
+        private volatile float boxBottomFactor = 0.92f;
+        private volatile String backgroundUrl =
+                "https://raw.githubusercontent.com/carrozzaalessandro24-ctrl/doomsday-countdown-/main/remote/background.png";
 
         private final Runnable ticker = new Runnable() {
             @Override
             public void run() {
                 drawFrame();
+                maybeRefreshRemote();
                 if (visible) {
-                    // Align approximately to the next second.
                     long delay = 1000L - (System.currentTimeMillis() % 1000L);
                     handler.postDelayed(this, delay);
                 }
@@ -48,18 +70,19 @@ public class DoomsdayWallpaperService extends WallpaperService {
         @Override
         public void onCreate(SurfaceHolder surfaceHolder) {
             super.onCreate(surfaceHolder);
-            background = BitmapFactory.decodeResource(getResources(), R.drawable.doomsday_bg);
-            overlayPaint.setColor(Color.argb(118, 0, 0, 0));
+            overlayPaint.setColor(Color.argb(92, 0, 0, 0));
+            loadCachedBackgroundOrBundled();
+            loadCachedConfig();
+            refreshRemoteAsync();
         }
 
         @Override
         public void onDestroy() {
             super.onDestroy();
             handler.removeCallbacks(ticker);
-            if (background != null) {
-                background.recycle();
-                background = null;
-            }
+            Bitmap old = background;
+            background = null;
+            if (old != null && !old.isRecycled()) old.recycle();
         }
 
         @Override
@@ -68,6 +91,7 @@ public class DoomsdayWallpaperService extends WallpaperService {
             handler.removeCallbacks(ticker);
             if (visible) {
                 ticker.run();
+                maybeRefreshRemote();
             }
         }
 
@@ -92,47 +116,30 @@ public class DoomsdayWallpaperService extends WallpaperService {
             try {
                 canvas = holder.lockCanvas();
                 if (canvas == null) return;
-
                 drawBackgroundCenterCrop(canvas);
                 drawCountdown(canvas);
             } finally {
-                if (canvas != null) {
-                    holder.unlockCanvasAndPost(canvas);
-                }
+                if (canvas != null) holder.unlockCanvasAndPost(canvas);
             }
         }
 
         private void drawBackgroundCenterCrop(Canvas canvas) {
             canvas.drawColor(Color.BLACK);
-            if (background == null) return;
+            Bitmap bg = background;
+            if (bg == null || bg.isRecycled()) return;
 
-            float scale = Math.max(
-                    (float) width / background.getWidth(),
-                    (float) height / background.getHeight()
-            );
-
-            int scaledW = Math.round(background.getWidth() * scale);
-            int scaledH = Math.round(background.getHeight() * scale);
+            float scale = Math.max((float) width / bg.getWidth(), (float) height / bg.getHeight());
+            int scaledW = Math.round(bg.getWidth() * scale);
+            int scaledH = Math.round(bg.getHeight() * scale);
             int left = (width - scaledW) / 2;
             int top = (height - scaledH) / 2;
-
             Rect dst = new Rect(left, top, left + scaledW, top + scaledH);
-            canvas.drawBitmap(background, null, dst, paint);
-
-            // Slight darkening for lock-screen readability.
+            canvas.drawBitmap(bg, null, dst, paint);
             canvas.drawRect(0, 0, width, height, overlayPaint);
         }
 
-        private long targetMillis() {
-            Calendar target = Calendar.getInstance(rome);
-            target.clear();
-            target.set(2026, Calendar.DECEMBER, 18, 0, 0, 0);
-            return target.getTimeInMillis();
-        }
-
         private void drawCountdown(Canvas canvas) {
-            long remaining = Math.max(0, targetMillis() - System.currentTimeMillis());
-
+            long remaining = Math.max(0, targetMillis - System.currentTimeMillis());
             long totalSeconds = remaining / 1000L;
             long days = totalSeconds / 86400L;
             long hours = (totalSeconds % 86400L) / 3600L;
@@ -140,51 +147,146 @@ public class DoomsdayWallpaperService extends WallpaperService {
             long seconds = totalSeconds % 60L;
 
             float cx = width / 2f;
-            float boxTop = height * 0.72f;
-            float boxBottom = height * 0.92f;
+            float boxTop = height * boxTopFactor;
+            float boxBottom = height * boxBottomFactor;
 
             Paint box = new Paint(Paint.ANTI_ALIAS_FLAG);
-            box.setColor(Color.argb(155, 6, 10, 7));
-            canvas.drawRoundRect(
-                    width * 0.08f, boxTop,
-                    width * 0.92f, boxBottom,
-                    width * 0.035f, width * 0.035f, box
-            );
+            box.setColor(Color.argb(165, 6, 10, 7));
+            canvas.drawRoundRect(width * 0.08f, boxTop, width * 0.92f, boxBottom,
+                    width * 0.035f, width * 0.035f, box);
 
             Paint title = new Paint(Paint.ANTI_ALIAS_FLAG);
             title.setColor(Color.rgb(215, 226, 207));
             title.setTextAlign(Paint.Align.CENTER);
             title.setFakeBoldText(true);
-                        title.setTextSize(width * 0.056f);
-            canvas.drawText("DOOMSDAY", cx, boxTop + height * 0.042f, title);
+            title.setTextSize(width * 0.056f);
+            canvas.drawText(titleText, cx, boxTop + height * 0.042f, title);
 
             Paint time = new Paint(Paint.ANTI_ALIAS_FLAG);
             time.setColor(Color.WHITE);
             time.setTextAlign(Paint.Align.CENTER);
             time.setFakeBoldText(true);
             time.setTextSize(width * 0.066f);
-
-            String main = String.format(
-                    Locale.ITALIAN,
-                    "%03d : %02d : %02d : %02d",
-                    days, hours, minutes, seconds
-            );
+            String main = String.format(Locale.ITALIAN, "%03d : %02d : %02d : %02d",
+                    days, hours, minutes, seconds);
             canvas.drawText(main, cx, boxTop + height * 0.098f, time);
 
             Paint labels = new Paint(Paint.ANTI_ALIAS_FLAG);
             labels.setColor(Color.rgb(171, 187, 163));
             labels.setTextAlign(Paint.Align.CENTER);
             labels.setTextSize(width * 0.025f);
-                        canvas.drawText(
-                    "GIORNI      ORE      MINUTI      SECONDI",
-                    cx, boxTop + height * 0.135f, labels
-            );
+            canvas.drawText("GIORNI      ORE      MINUTI      SECONDI",
+                    cx, boxTop + height * 0.135f, labels);
 
             Paint date = new Paint(Paint.ANTI_ALIAS_FLAG);
             date.setColor(Color.rgb(205, 214, 200));
             date.setTextAlign(Paint.Align.CENTER);
             date.setTextSize(width * 0.028f);
-                        canvas.drawText("18 • 12 • 2026", cx, boxBottom - height * 0.022f, date);
+            canvas.drawText(dateText, cx, boxBottom - height * 0.022f, date);
+        }
+
+        private void maybeRefreshRemote() {
+            long now = System.currentTimeMillis();
+            if (now - lastRemoteCheck >= REMOTE_REFRESH_MS) refreshRemoteAsync();
+        }
+
+        private void refreshRemoteAsync() {
+            lastRemoteCheck = System.currentTimeMillis();
+            new Thread(() -> {
+                try {
+                    String json = downloadText(CONFIG_URL);
+                    if (json == null || json.trim().isEmpty()) return;
+                    JSONObject obj = new JSONObject(json);
+                    applyConfig(obj);
+                    getSharedPreferences("remote", MODE_PRIVATE)
+                            .edit().putString("config", json).apply();
+
+                    String url = obj.optString("backgroundUrl", backgroundUrl);
+                    if (url != null && !url.isEmpty()) {
+                        Bitmap downloaded = downloadBitmap(url);
+                        if (downloaded != null) {
+                            File f = new File(getFilesDir(), "remote_background.png");
+                            try (FileOutputStream fos = new FileOutputStream(f)) {
+                                downloaded.compress(Bitmap.CompressFormat.PNG, 100, fos);
+                            }
+                            handler.post(() -> swapBackground(downloaded));
+                        }
+                    }
+                    handler.post(this::drawFrame);
+                } catch (Exception ignored) {
+                    // Offline/private repo: keep the last cached/local version.
+                }
+            }, "DoomsdayRemote").start();
+        }
+
+        private void loadCachedConfig() {
+            try {
+                String json = getSharedPreferences("remote", MODE_PRIVATE)
+                        .getString("config", null);
+                if (json != null) applyConfig(new JSONObject(json));
+            } catch (Exception ignored) { }
+        }
+
+        private void applyConfig(JSONObject obj) {
+            titleText = obj.optString("title", titleText);
+            dateText = obj.optString("dateText", dateText);
+            boxTopFactor = (float) obj.optDouble("boxTop", boxTopFactor);
+            boxBottomFactor = (float) obj.optDouble("boxBottom", boxBottomFactor);
+            backgroundUrl = obj.optString("backgroundUrl", backgroundUrl);
+
+            String iso = obj.optString("targetDate", "");
+            if (!iso.isEmpty()) {
+                try {
+                    SimpleDateFormat fmt = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", Locale.US);
+                    Date d = fmt.parse(iso);
+                    if (d != null) targetMillis = d.getTime();
+                } catch (Exception ignored) { }
+            }
+        }
+
+        private void loadCachedBackgroundOrBundled() {
+            File f = new File(getFilesDir(), "remote_background.png");
+            Bitmap loaded = null;
+            if (f.exists()) loaded = BitmapFactory.decodeFile(f.getAbsolutePath());
+            if (loaded == null) loaded = BitmapFactory.decodeResource(getResources(), R.drawable.doomsday_bg);
+            background = loaded;
+        }
+
+        private void swapBackground(Bitmap next) {
+            if (next == null) return;
+            Bitmap old = background;
+            background = next;
+            if (old != null && old != next && !old.isRecycled()) old.recycle();
+            drawFrame();
+        }
+
+        private String downloadText(String address) throws Exception {
+            HttpURLConnection c = (HttpURLConnection) new URL(address).openConnection();
+            c.setConnectTimeout(8000);
+            c.setReadTimeout(8000);
+            c.setUseCaches(false);
+            c.setRequestProperty("User-Agent", "DoomsdayCountdown/3");
+            try (BufferedReader r = new BufferedReader(new InputStreamReader(c.getInputStream()))) {
+                StringBuilder b = new StringBuilder();
+                String line;
+                while ((line = r.readLine()) != null) b.append(line).append('\n');
+                return b.toString();
+            } finally {
+                c.disconnect();
+            }
+        }
+
+        private Bitmap downloadBitmap(String address) throws Exception {
+            HttpURLConnection c = (HttpURLConnection) new URL(address).openConnection();
+            c.setConnectTimeout(10000);
+            c.setReadTimeout(15000);
+            c.setUseCaches(false);
+            c.setRequestProperty("User-Agent", "DoomsdayCountdown/3");
+            try (InputStream in = new BufferedInputStream(c.getInputStream())) {
+                return BitmapFactory.decodeStream(in);
+            } finally {
+                c.disconnect();
+            }
         }
     }
 }
