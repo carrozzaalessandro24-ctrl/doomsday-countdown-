@@ -5,7 +5,7 @@
   "boxTop": 0.72,
   "boxBottom": 0.92,
   "backgroundUrl": "https://raw.githubusercontent.com/carrozzaalessandro24-ctrl/doomsday-countdown-/main/remote/background.png",
-  "showClock": true,
+  "showClock": false,
   "showClockDate": true,
   "clockTop": 0.17,
   "clockTextSize": 0.145,
