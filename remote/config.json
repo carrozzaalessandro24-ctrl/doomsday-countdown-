@@ -4,5 +4,11 @@
   "dateText": "18 • 12 • 2026",
   "boxTop": 0.72,
   "boxBottom": 0.92,
-  "backgroundUrl": "https://raw.githubusercontent.com/carrozzaalessandro24-ctrl/doomsday-countdown-/main/remote/background.png"
+  "backgroundUrl": "https://raw.githubusercontent.com/carrozzaalessandro24-ctrl/doomsday-countdown-/main/remote/background.png",
+  "showClock": true,
+  "showClockDate": true,
+  "clockTop": 0.17,
+  "clockTextSize": 0.145,
+  "clockDateTextSize": 0.035,
+  "clockDatePattern": "EEEE d MMMM"
 }

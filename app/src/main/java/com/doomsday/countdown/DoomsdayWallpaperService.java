@@ -55,6 +55,14 @@ public class DoomsdayWallpaperService extends WallpaperService {
         private volatile String backgroundUrl =
                 "https://raw.githubusercontent.com/carrozzaalessandro24-ctrl/doomsday-countdown-/main/remote/background.png";
 
+        // V4: orologio e data live configurabili da GitHub
+        private volatile boolean showClock = true;
+        private volatile boolean showClockDate = true;
+        private volatile float clockTopFactor = 0.17f;
+        private volatile float clockTextSizeFactor = 0.145f;
+        private volatile float clockDateTextSizeFactor = 0.035f;
+        private volatile String clockDatePattern = "EEEE d MMMM";
+
         private final Runnable ticker = new Runnable() {
             @Override
             public void run() {
@@ -117,6 +125,7 @@ public class DoomsdayWallpaperService extends WallpaperService {
                 canvas = holder.lockCanvas();
                 if (canvas == null) return;
                 drawBackgroundCenterCrop(canvas);
+                drawClock(canvas);
                 drawCountdown(canvas);
             } finally {
                 if (canvas != null) holder.unlockCanvasAndPost(canvas);
@@ -136,6 +145,39 @@ public class DoomsdayWallpaperService extends WallpaperService {
             Rect dst = new Rect(left, top, left + scaledW, top + scaledH);
             canvas.drawBitmap(bg, null, dst, paint);
             canvas.drawRect(0, 0, width, height, overlayPaint);
+        }
+
+        private void drawClock(Canvas canvas) {
+            if (!showClock) return;
+
+            float cx = width / 2f;
+            float y = height * clockTopFactor;
+
+            Paint clock = new Paint(Paint.ANTI_ALIAS_FLAG);
+            clock.setColor(Color.WHITE);
+            clock.setTextAlign(Paint.Align.CENTER);
+            clock.setFakeBoldText(true);
+            clock.setShadowLayer(width * 0.012f, 0f, width * 0.004f, Color.argb(190, 0, 0, 0));
+            clock.setTextSize(width * clockTextSizeFactor);
+
+            String timeText = new SimpleDateFormat("HH:mm", Locale.ITALIAN).format(new Date());
+            canvas.drawText(timeText, cx, y, clock);
+
+            if (showClockDate) {
+                Paint date = new Paint(Paint.ANTI_ALIAS_FLAG);
+                date.setColor(Color.rgb(225, 232, 222));
+                date.setTextAlign(Paint.Align.CENTER);
+                date.setShadowLayer(width * 0.008f, 0f, width * 0.003f, Color.argb(180, 0, 0, 0));
+                date.setTextSize(width * clockDateTextSizeFactor);
+
+                String pattern = (clockDatePattern == null || clockDatePattern.trim().isEmpty())
+                        ? "EEEE d MMMM" : clockDatePattern;
+                String liveDate = new SimpleDateFormat(pattern, Locale.ITALIAN).format(new Date());
+                if (!liveDate.isEmpty()) {
+                    liveDate = Character.toUpperCase(liveDate.charAt(0)) + liveDate.substring(1);
+                }
+                canvas.drawText(liveDate, cx, y + height * 0.045f, date);
+            }
         }
 
         private void drawCountdown(Canvas canvas) {
@@ -234,6 +276,13 @@ public class DoomsdayWallpaperService extends WallpaperService {
             boxBottomFactor = (float) obj.optDouble("boxBottom", boxBottomFactor);
             backgroundUrl = obj.optString("backgroundUrl", backgroundUrl);
 
+            showClock = obj.optBoolean("showClock", showClock);
+            showClockDate = obj.optBoolean("showClockDate", showClockDate);
+            clockTopFactor = (float) obj.optDouble("clockTop", clockTopFactor);
+            clockTextSizeFactor = (float) obj.optDouble("clockTextSize", clockTextSizeFactor);
+            clockDateTextSizeFactor = (float) obj.optDouble("clockDateTextSize", clockDateTextSizeFactor);
+            clockDatePattern = obj.optString("clockDatePattern", clockDatePattern);
+
             String iso = obj.optString("targetDate", "");
             if (!iso.isEmpty()) {
                 try {
@@ -265,7 +314,7 @@ public class DoomsdayWallpaperService extends WallpaperService {
             c.setConnectTimeout(8000);
             c.setReadTimeout(8000);
             c.setUseCaches(false);
-            c.setRequestProperty("User-Agent", "DoomsdayCountdown/3");
+            c.setRequestProperty("User-Agent", "DoomsdayCountdown/4");
             try (BufferedReader r = new BufferedReader(new InputStreamReader(c.getInputStream()))) {
                 StringBuilder b = new StringBuilder();
                 String line;
@@ -281,7 +330,7 @@ public class DoomsdayWallpaperService extends WallpaperService {
             c.setConnectTimeout(10000);
             c.setReadTimeout(15000);
             c.setUseCaches(false);
-            c.setRequestProperty("User-Agent", "DoomsdayCountdown/3");
+            c.setRequestProperty("User-Agent", "DoomsdayCountdown/4");
             try (InputStream in = new BufferedInputStream(c.getInputStream())) {
                 return BitmapFactory.decodeStream(in);
             } finally {

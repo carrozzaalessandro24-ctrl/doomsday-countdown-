@@ -21,3 +21,9 @@ esclusivamente sulla lock screen.
 ## Countdown
 Il timer viene disegnato direttamente dal wallpaper e si aggiorna ogni secondo.
 Non richiede internet.
+
+
+## V4 finale
+La V4 aggiunge un orologio live e una data live configurabili da `remote/config.json`.
+Dopo aver installato questa versione, le normali modifiche grafiche e di layout
+possono essere fatte dal repository GitHub senza reinstallare l'APK.
