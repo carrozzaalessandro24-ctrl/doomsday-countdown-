@@ -56,7 +56,7 @@ public class DoomsdayWallpaperService extends WallpaperService {
                 "https://raw.githubusercontent.com/carrozzaalessandro24-ctrl/doomsday-countdown-/main/remote/background.png";
 
         // V4: orologio e data live configurabili da GitHub
-        private volatile boolean showClock = true;
+        private volatile boolean showClock = false;
         private volatile boolean showClockDate = true;
         private volatile float clockTopFactor = 0.17f;
         private volatile float clockTextSizeFactor = 0.145f;
